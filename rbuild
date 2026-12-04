@@ -93,9 +93,37 @@ function build {
     $SSH $BUILD_HOST "$BUILD_VARS make -C $BUILD_DIR -j$BUILD_JOBS $1"
 }
 
+function quote_remote {
+    local value=${1//\'/\'\\\'\'}
+    printf "'%s'" "$value"
+}
+
 function check {
+    local remote_env="RBUILD_SKIP_TEST_DATA_INIT=$skip_test_data_init"
+    local log_path=$test_log_file
+    if [ "$test_pattern_set" = 1 ]; then
+        remote_env+=" RBUILD_TEST_PATTERN=$(quote_remote "$test_pattern")"
+    fi
+    if [ "$test_log_level_set" = 1 ]; then
+        remote_env+=" TEST_LOGLEVEL=$(quote_remote "$test_log_level")"
+    fi
+    if [ "$port_number_offset_set" = 1 ]; then
+        remote_env+=" PORT_NUMBER_OFFSET=$(quote_remote "$port_number_offset")"
+    fi
+    case "$log_path" in
+        /*) ;;
+        *) log_path="./$log_path" ;;
+    esac
+
     echo Running tests in $BUILD_HOST:$BUILD_DIR
-    $SSH $BUILD_HOST "$BUILD_VARS make -C $BUILD_DIR check || cat $BUILD_DIR/test-suite.log"
+    $SSH "$BUILD_HOST" "unset RBUILD_TEST_PATTERN RBUILD_SKIP_TEST_DATA_INIT; \
+        status=0
+        $remote_env make -C $BUILD_DIR check || status=\$?
+        (cd \"$BUILD_DIR\" && cat -- $(quote_remote "$log_path")) || {
+            log_status=\$?
+            if [ \"\$status\" -eq 0 ]; then status=\$log_status; fi
+        }
+        exit \$status"
 }
 
 function clean {
@@ -173,7 +201,12 @@ _EOF_
 }
 
 noargs=1
-while getopts "he:scAaB:brutdD:SRoj:i:x" arg; do
+test_pattern_set=0
+skip_test_data_init=0
+test_log_file=test-suite.log
+test_log_level_set=0
+port_number_offset_set=0
+while getopts "he:scAaB:brutdD:SRoj:i:xP:NL:l:O:" arg; do
     unset noargs
     case $arg in
         h)
@@ -196,6 +229,11 @@ while getopts "he:scAaB:brutdD:SRoj:i:x" arg; do
             echo -e "-o\t\tShortcut to set BUILD_ENV=optimized"
             echo -e "-j\t\tDefine number of build jobs to run simultaneously (default: 8)"
             echo -e "-i FILE\t\tSpecify the rbuild configuration file (default = $HOME/.rbuild.conf)"
+            echo -e "-P PATTERN\tPass a test selection pattern to 'make check'"
+            echo -e "-N\t\tRequest skipping test data initialization"
+            echo -e "-L FILE\t\tPrint FILE after 'make check' (default: test-suite.log)"
+            echo -e "-l LEVEL\tSet TEST_LOGLEVEL for 'make check'"
+            echo -e "-O OFFSET\tSet PORT_NUMBER_OFFSET for 'make check'"
             echo -e "-x\t\tDump built-in exclude list and exit"
             exit 1
             ;;
@@ -254,6 +292,24 @@ while getopts "he:scAaB:brutdD:SRoj:i:x" arg; do
             ;;
         i)
             config_file=${OPTARG}
+            ;;
+        P)
+            test_pattern=$OPTARG
+            test_pattern_set=1
+            ;;
+        N)
+            skip_test_data_init=1
+            ;;
+        L)
+            test_log_file=$OPTARG
+            ;;
+        l)
+            test_log_level=$OPTARG
+            test_log_level_set=1
+            ;;
+        O)
+            port_number_offset=$OPTARG
+            port_number_offset_set=1
             ;;
     esac
 done
