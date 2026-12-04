@@ -77,6 +77,11 @@ Other command line options include:
 
 * `-c` to run `make clean` in the build dir
 * `-t` to run `make check` in the build dir
+* `-P PATTERN` to pass a test selection pattern to `make check`
+* `-N` to request skipping test data initialization
+* `-L FILE` to choose a test log to print after `make check`
+* `-l LEVEL` to set `TEST_LOGLEVEL` for `make check`
+* `-O OFFSET` to set `PORT_NUMBER_OFFSET` for `make check`
 * `-r` to completely remove the build dir
 * `-j` to control the -j argument of make
 * `-o` is a shortcut to `-e optimized`
@@ -84,6 +89,27 @@ Other command line options include:
 * `-R` removes the source code from the `DEPLOY_HOST`
 * `-x` dump the built-in rsync exclude list and exit
 * `-B` build a specific makefile target
+
+For `-t`, rbuild passes `RBUILD_TEST_PATTERN` to `make check` when `-P`
+is supplied, and sets `RBUILD_SKIP_TEST_DATA_INIT` to `1` when `-N` is
+supplied (otherwise `0`). The application's test script must interpret
+these variables; they do not automatically change the test arguments.
+For example:
+
+    rbuild -t -P 'MyTest' -N
+
+`-l` and `-O` pass their values as `TEST_LOGLEVEL` and
+`PORT_NUMBER_OFFSET` environment variables to `make check` and its tests.
+When omitted, rbuild does not set those variables.
+
+    rbuild -t -P 'MyTest' -l DEBUG -O 700
+
+After `make check`, rbuild prints `test-suite.log` by default, whether the
+tests pass or fail. Use `-L` to print a different file. FILE is relative
+to the remote build directory, unless it is an absolute path. If the file
+cannot be printed, rbuild reports an error.
+
+    rbuild -t -L 'run_tests.sh.log'
 
 
 Multiple flags can be combined, e.g. `rbuild -sAabod`. 
